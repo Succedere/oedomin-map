@@ -20,9 +20,6 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -57,9 +54,29 @@ jobs:
           git diff --cached --quiet || git commit -m "자료 갱신 $(TZ=Asia/Seoul date +%F)"
           git pull --rebase && git push
 
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
+      - name: 사이트 파일 묶기
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site
-      - id: deploy
+
+  # 파일을 올린 직후에는 못 찾을 때가 있어 작업을 나누고, 실패하면 한 번 더 시도한다.
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.first.outputs.page_url || steps.second.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - name: 사이트에 반영
+        id: first
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: 잠시 기다리기
+        if: steps.first.outcome == 'failure'
+        run: sleep 30
+      - name: 다시 반영
+        id: second
+        if: steps.first.outcome == 'failure'
         uses: actions/deploy-pages@v5
