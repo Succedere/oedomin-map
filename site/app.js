@@ -13,6 +13,43 @@ const color = k => { const s = document.createElement('i'); s.style.color = `var
 const map = L.map('map', { preferCanvas: true, zoomControl: false }).setView([37.5665, 126.978], 12);
 L.control.zoom({ position: 'topright' }).addTo(map);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+// 브이월드(국토교통부 공간정보): 용도지역 그림, 후보지의 용도지역 이름, 주소 찾기
+const VW = window.CONFIG?.vworld || '';
+const vworld = (path, params) => new Promise((ok, no) => { // 다른 주소의 자료라서 script 태그로 받는 방식(JSONP)을 쓴다
+  const cb = 'vw' + Math.random().toString(36).slice(2), s = document.createElement('script'), end = f => v => { clearTimeout(t); delete window[cb]; s.remove(); f(v); };
+  const t = setTimeout(() => end(no)(new Error('시간 초과')), 10000);
+  window[cb] = end(ok); s.onerror = end(no);
+  s.src = `https://api.vworld.kr/req/${path}?${new URLSearchParams({ ...params, format: 'json', key: VW, domain: location.origin, callback: cb })}`;
+  document.head.append(s);
+});
+let zoneLayer = null;
+if (VW) {
+  $('zone').hidden = false;
+  map.createPane('zone').style.zIndex = 250;
+  zoneLayer = L.tileLayer.wms('https://api.vworld.kr/req/wms', { pane: 'zone', layers: 'lt_c_uq111', styles: 'lt_c_uq111', format: 'image/png', transparent: true, version: '1.3.0', opacity: .5, key: VW, domain: location.origin, attribution: '용도지역 © 브이월드' });
+  $('zoneon').onchange = e => { e.target.checked ? zoneLayer.addTo(map) : zoneLayer.remove(); $('zonekey').hidden = !e.target.checked; };
+}
+const zones = new Map(); // '위도,경도' → 용도지역 이름
+const askZone = async () => {
+  const at = `${C.lat},${C.lng}`;
+  if (!VW || C.lat == null || zones.has(at)) return;
+  zones.set(at, '확인 중');
+  try {
+    const r = (await vworld('data', { service: 'data', request: 'GetFeature', data: 'LT_C_UQ111', geomFilter: `POINT(${C.lng} ${C.lat})`, geometry: 'false', crs: 'EPSG:4326', size: '10' })).response;
+    const names = (r?.result?.featureCollection?.features || []).map(f => f.properties?.uname).filter(Boolean);
+    zones.set(at, names.length ? [...new Set(names)].join(', ') : r?.status === 'NOT_FOUND' ? '정보 없음' : '');
+  } catch { zones.set(at, ''); }
+  if (!zones.get(at)) zones.delete(at);
+  if (at === `${C.lat},${C.lng}`) drawSite();
+};
+const findAddress = async q => {
+  const address = /서울/.test(q) ? q : '서울특별시 ' + q;
+  for (const type of ['road', 'parcel']) {
+    const r = (await vworld('address', { service: 'address', request: 'getcoord', version: '2.0', crs: 'epsg:4326', address, refine: 'true', type })).response;
+    if (r?.status === 'OK') return [+r.result.point.y, +r.result.point.x];
+  }
+  return null;
+};
 const KIND = { alive: '1년 넘게 영업', fresh: '최근 1년 신규', gone: '최근 1년 폐업' };
 const kindOf = p => p.status === 0 ? (p.isNew ? 'fresh' : 'alive') : p.isGone ? 'gone' : null;
 const layers = { gone: L.layerGroup(), alive: L.layerGroup().addTo(map), fresh: L.layerGroup().addTo(map) };
@@ -90,6 +127,8 @@ const measure = () => {
     out.push(['가까운 역', near.map(n => `${n.name}역`.replace('역역', '역') + ` ${km(n.d)}`).join(', '), `가장 가까운 역까지 걸어서 약 ${Logic.walk(near[0].d)}분. 서울 숙소의 가운데 값은 ${km(s.station)}`]);
     if (air) out.push(['공항철도', `${`${air.name}역`.replace('역역', '역')} ${km(air.d)}`, '']);
   }
+  const zone = zones.get(`${C.lat},${C.lng}`);
+  if (zone) out.push(['용도지역', zone, /상업/.test(zone) ? '가게와 유동 인구가 많은 편. 밤 소음을 확인하세요' : /주거/.test(zone) ? '이웃 민원과 소음 관리가 중요합니다' : '']);
   out.push(['관광지', SIGHTS.map(([n, lat, lng]) => [n, Logic.meters(C, { lat, lng })]).sort((x, y) => x[1] - y[1]).slice(0, 3).map(([n, d]) => `${n} ${km(d)}`).join(', '), '']);
   const pc = Math.round(Logic.below(cache['c' + C.radius] ||= Logic.crowd(D.places, C.radius), a.alive));
   out.push(['경쟁', `반경 ${C.radius}m에 ${n0(a.alive)}곳`, pc < 1 ? '서울에서 영업 중인 숙소들보다 한산한 자리' : `서울에서 영업 중인 숙소의 ${pc}%보다 주변이 붐빔`]);
@@ -158,6 +197,9 @@ const drawNear = () => {
   $('nnote').textContent = !a.inside.length ? '이 반경에는 등록된 적이 있는 곳이 없습니다.' : `최근 1년 사이 ${grow > 0 ? `${n0(grow)}곳 늘었습니다` : grow < 0 ? `${n0(-grow)}곳 줄었습니다` : '늘지도 줄지도 않았습니다'}.${a.median == null ? '' : ` 지금까지 문 닫은 ${n0(a.closedAll)}곳은 등록하고 ${a.median < 1 ? '한 달 안' : a.median + '개월 안팎'}에 닫은 경우가 가운데 값입니다.`}`;
   $('nlist').innerHTML = a.inside.filter(p => p.status === 0).slice(0, 10).map(p => `<li>${esc(p.name)}<b>${n0(p.d)}m</b><span>${esc(p.addr)}</span><span>${day(p.open)}</span></li>`).join('') || '<li>영업 중인 곳이 없습니다.</li>';
   for (const b of $('radius').children) b.setAttribute('aria-pressed', +b.dataset.v === C.radius);
+  drawSite(); askZone();
+};
+const drawSite = () => {
   $('site').innerHTML = measure().rows.map(([k, v, w]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}${w ? `<small>${esc(w)}</small>` : ''}</td></tr>`).join('');
   drawPrompt();
 };
@@ -213,11 +255,20 @@ map.on('click', e => { if (D && tab !== 'market') { place(e.latlng.lat, e.latlng
 $('q').oninput = e => {
   const q = e.target.value.replace(/\s+/g, ' ').trim(); $('hits').innerHTML = '';
   if (q.length < 2 || !D) return;
+  const exact = VW && /\d/.test(q) ? `<li><button type="button" data-find="${esc(q)}">‘${esc(q)}’ 주소에 후보 놓기</button></li>` : '';
   const g = new Map();
   for (const p of D.places) if (p.lat != null) for (const t of [`${p.gu} ${p.dong}`, p.addr.replace(/ [\d-]+$/, '')]) if (t.includes(q)) { const v = g.get(t) || [0, 0, 0]; v[0] += p.lat; v[1] += p.lng; v[2]++; g.set(t, v); }
-  $('hits').innerHTML = [...g].sort((a, b) => b[1][2] - a[1][2]).slice(0, 6).map(([t, [a, b, c]]) => `<li><button type="button" data-at="${a / c},${b / c}">${esc(t)} <span class="soft">${c}곳</span></button></li>`).join('') || '<li class="soft">등록된 숙소 주소에서 찾지 못했습니다. 지도를 직접 옮겨 주세요.</li>';
+  $('hits').innerHTML = (exact + [...g].sort((a, b) => b[1][2] - a[1][2]).slice(0, 6).map(([t, [a, b, c]]) => `<li><button type="button" data-at="${a / c},${b / c}">${esc(t)} <span class="soft">${c}곳</span></button></li>`).join('')) || '<li class="soft">등록된 숙소 주소에서 찾지 못했습니다. 지도를 직접 옮겨 주세요.</li>';
 };
-$('hits').onclick = e => { const at = e.target.closest('button')?.dataset.at; if (at) { map.setView(at.split(',').map(Number), 17); $('hits').innerHTML = ''; } };
+$('hits').onclick = async e => {
+  const b = e.target.closest('button'), at = b?.dataset.at;
+  if (b?.dataset.find) {
+    b.textContent = '주소를 찾는 중입니다';
+    const p = await findAddress(b.dataset.find).catch(() => null);
+    if (p) { map.setView(p, 17); place(...p); $('hits').innerHTML = ''; } else b.textContent = '주소를 찾지 못했습니다. 도로명이나 지번을 다시 확인해 주세요.';
+    return;
+  }
+  if (at) { map.setView(at.split(',').map(Number), 17); $('hits').innerHTML = ''; } };
 $('calc').innerHTML = CALC.map(([k, t, u]) => `<div><label for="c-${k}">${t}</label><input id="c-${k}" data-k="${k}" inputmode="decimal"><span>${u}</span></div>`).join('');
 $('mode').onclick = e => { if (e.target.dataset.v === undefined) return; C.calc.byRate = !!e.target.dataset.v; drawCalc(); };
 $('ask').oninput = e => { C.home[e.target.id.slice(2)] = e.target.value.trim().slice(0, 200); if (C.id) persist(); drawPrompt(); };

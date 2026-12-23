@@ -54,8 +54,13 @@ jobs:
           git diff --cached --quiet || git commit -m "자료 갱신 $(TZ=Asia/Seoul date +%F)"
           git pull --rebase && git push
 
+      - name: 브이월드 키 넣기
+        env:
+          VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
+        run: python3 -c "import json,os;print('window.CONFIG = ' + json.dumps({'vworld': os.environ['VWORLD_KEY'].strip()}) + ';')" > site/config.js
+
       - name: 옛 화면이 섞이지 않게 파일 주소에 판 번호 붙이기
-        run: sed -i -E "s/(style\.css|logic\.js|app\.js)\"/\1?v=${GITHUB_SHA::7}\"/" site/index.html
+        run: sed -i -E "s/(style\.css|config\.js|logic\.js|app\.js)\"/\1?v=${GITHUB_SHA::7}\"/" site/index.html
 
       - name: 사이트 파일 묶기
         uses: actions/upload-pages-artifact@v5
