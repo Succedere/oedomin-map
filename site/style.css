@@ -9,7 +9,7 @@ body{margin:0;display:grid;grid-template-columns:minmax(380px,440px) minmax(0,1f
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg);color:var(--ink)}
 .leaflet-popup-content{margin:14px 16px;line-height:1.5}.leaflet-popup-content b{font-size:16px}.leaflet-container a{color:inherit}.leaflet-bar a,.leaflet-container .leaflet-control-attribution{background:var(--bg);color:var(--ink)}.leaflet-bar a:hover{background:var(--fill);color:var(--ink)}
 h1{font-size:26px;line-height:1.2;margin:0;letter-spacing:-.02em}h2{font-size:18px;line-height:1.3;margin:28px 0 8px}
-p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+p,ul,ol,dl,dd{margin:0;padding:0}a{color:inherit;text-underline-offset:3px}#spot>label{display:block;margin:18px 0 4px}ul,ol{list-style:none}
 .soft{color:var(--soft);font-size:14px}footer{border-top:1px solid var(--line);margin-top:32px;padding-top:14px}
 button,input{font:inherit;color:inherit}
 button{min-height:40px;padding:7px 14px;border:1px solid var(--ink);border-radius:6px;background:none;cursor:pointer;font-weight:600}
@@ -38,7 +38,11 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:right;
 #rank button{display:grid;grid-template-columns:6.4em minmax(0,1fr) 3.6em;gap:10px;align-items:center;width:100%;border:0;border-radius:0;padding:4px 0;min-height:36px;text-align:left;font-weight:400}
 #rank button:hover{background:var(--fill)}#rank i{display:block;height:14px;border-radius:0 4px 4px 0;min-width:2px}#rank em{font-style:normal;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
 #hits button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:400}#hits:empty{display:none}#how{margin-top:10px}
-#nlist li{padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px}#nlist span{color:var(--soft)}
+#site td,#site th{text-align:left;vertical-align:top;font-weight:400;padding:8px 10px 8px 0}#site th{width:6.4em;color:var(--soft)}#site small{display:block;color:var(--soft);font-size:14px}
+#ask{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;margin-top:10px}#ask .wide{grid-column:1/-1}#ask input,#ask select{margin-top:4px}
+select{font:inherit;color:inherit;height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+pre{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--fill);border-radius:6px;padding:12px 14px;margin:6px 0 0;max-height:360px;overflow-y:auto}
+#mode{margin:4px 0 12px}#nlist li{padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px}#nlist span{color:var(--soft)}
 #calc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}#calc div{position:relative}#calc input{padding-right:50px;text-align:right;margin-top:4px}#calc span{position:absolute;right:10px;bottom:0;line-height:44px;font-size:14px;color:var(--soft)}
 #out{margin-top:16px}#out strong{display:block;font-size:26px;line-height:1.25;letter-spacing:-.02em}
 #saved li{padding:12px 0;border-top:1px solid var(--line)}#saved .row{margin-top:6px;justify-content:flex-start}#saved button{min-height:36px;font-size:14px}

@@ -72,12 +72,42 @@ const Logic = {
   months(from, to) {
     return (Math.floor(to / 10000) - Math.floor(from / 10000)) * 12 + (Math.floor(to / 100) % 100) - (Math.floor(from / 100) % 100);
   },
-  // 금액은 모두 만 원, 비율은 %
-  profit({ deposit = 0, setup = 0, rent = 0, fixed = 0, revenue = 0, variable = 0 }) {
-    const keep = 1 - variable / 100, cost = rent + fixed;
-    const at = rev => rev * keep - cost;
-    const net = at(revenue);
-    return { net, low: at(revenue * 0.8), cash: deposit + setup, breakEven: keep > 0 ? cost / keep : null, payback: net > 0 && setup > 0 ? setup / net : null };
+  // 역 이름마다 가장 가까운 지점. 호선은 모아서 보여 준다
+  stationsNear(stations, spot, n = 3) {
+    const m = new Map();
+    for (const [raw, route, lat, lng] of stations) {
+      const name = raw === '서울' ? '서울역' : raw, d = Logic.meters(spot, { lat, lng }), s = m.get(name) || { name, d, routes: [] };
+      s.d = Math.min(s.d, d); s.routes.push(route); m.set(name, s);
+    }
+    return [...m.values()].sort((a, b) => a.d - b.d).slice(0, n);
+  },
+  // 걷는 시간: 길은 직선보다 1.3배 길고 1분에 67m 걷는다고 봄
+  walk: d => Math.max(1, Math.round(d * 1.3 / 67)),
+  // 서울에서 영업 중인 숙소마다 반경 안의 다른 숙소 수. 후보지가 얼마나 붐비는지 비교하는 기준
+  crowd(places, radius) {
+    const live = places.filter(p => p.status === 0 && p.lat != null), size = radius / 111000, grid = new Map(), cell = p => [Math.floor(p.lat / size), Math.floor(p.lng * 0.79 / size)];
+    for (const p of live) { const k = cell(p).join(); grid.has(k) ? grid.get(k).push(p) : grid.set(k, [p]); }
+    return live.map(p => {
+      const [a, b] = cell(p); let c = -1;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of grid.get(`${a + i},${b + j}`) || []) if (Logic.meters(p, q) <= radius) c++;
+      return c;
+    }).sort((a, b) => a - b);
+  },
+  below(sorted, v) { let i = 0; while (i < sorted.length && sorted[i] < v) i++; return sorted.length ? i / sorted.length * 100 : 0; },
+  middle: a => a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : null,
+  // 등록하고 3년 넘은 곳 가운데 지금도 영업 중인 비율
+  survive(places, ref) {
+    const old = places.filter(p => p.open && p.open < ref - 30000);
+    return { n: old.length, rate: old.length ? old.filter(p => p.status === 0).length / old.length * 100 : null };
+  },
+  // 1박 요금으로 월 입금액 계산. 30일 중 금·토 8.7박, 나머지 21.3박
+  income({ wk = 0, we = 0, occ = 0, fee = 0 }) { return (wk * 21.3 + we * 8.7) * occ / 100 * (1 - fee / 100); },
+  // 금액은 모두 만 원, 비율은 %. revenue는 플랫폼 수수료를 뺀 월 입금액
+  profit(c) {
+    const { deposit = 0, setup = 0, rent = 0, fixed = 0, variable = 0 } = c, revenue = c.byRate ? Logic.income(c) : c.revenue || 0;
+    const keep = 1 - variable / 100, cost = rent + fixed, at = rev => rev * keep - cost, net = at(revenue), breakEven = keep > 0 ? cost / keep : null;
+    const full = c.byRate ? Logic.income({ ...c, occ: 100 }) : 0;
+    return { revenue, net, low: at(revenue * 0.8), cash: deposit + setup, breakEven, payback: net > 0 && setup > 0 ? setup / net : null, breakOcc: full && breakEven != null ? breakEven / full * 100 : null, atOcc: occ => at(Logic.income({ ...c, occ })) };
   },
 };
 if (typeof module !== 'undefined') module.exports = Logic;

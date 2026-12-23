@@ -44,12 +44,21 @@
 <dl class="figs" id="nfigs"></dl>
 <p class="soft" id="nnote"></p>
 <details><summary>가까운 숙소 10곳</summary><ol id="nlist"></ol></details>
+<h2>입지</h2>
+<table id="site"></table>
+<p class="soft">거리는 직선으로 쟀습니다. 언덕, 계단, 밤길은 자료로 알 수 없으니 직접 걸어 보세요.</p>
 </div>
 <h2>월세로 빌렸을 때 수익</h2>
+<div class="seg small" id="mode" role="group" aria-label="매출 넣는 방법"><button type="button" data-v="1">1박 요금으로</button><button type="button" data-v="">월 입금액으로</button></div>
 <form id="calc" autocomplete="off"></form>
 <div id="out" aria-live="polite"></div>
 <div class="row"><input id="cname" aria-label="후보 이름" placeholder="후보 이름"><button class="fill" id="save" type="button">후보 저장</button></div>
 <p class="soft" id="say" role="status"></p>
+<h2>AI에게 맡길 조사</h2>
+<p class="soft">주변 숙소 요금, 수요, 동네 사정은 이 사이트의 자료로 알 수 없습니다. 위에서 잰 값과 계산을 담은 조사 문구를 복사해 AI에 붙여 넣으세요. 제미나이의 Deep Research가 알맞습니다.</p>
+<div id="ask"><div><label for="a-type">숙소 형태</label><select id="a-type"><option value="">모름</option><option>원룸</option><option>투룸</option><option>쓰리룸 이상</option><option>독채</option></select></div><div><label for="a-guests">최대 인원</label><input id="a-guests" inputmode="numeric"></div><div class="wide"><label for="a-memo">집의 특징</label><input id="a-memo" placeholder="예: 3층, 엘리베이터 없음, 역에서 오르막"></div></div>
+<div class="row left"><button class="fill" type="button" id="copy">조사 문구 복사</button><a href="https://gemini.google.com/app" target="_blank" rel="noopener">제미나이</a><a href="https://claude.ai/new" target="_blank" rel="noopener">클로드</a><a href="https://chatgpt.com/" target="_blank" rel="noopener">챗GPT</a></div>
+<details id="pv"><summary>문구 미리 보기</summary><pre id="prompt"></pre></details>
 <h2>저장한 후보</h2>
 <ul id="saved"></ul>
 <div class="row left"><button type="button" id="exp">백업 파일 저장</button><button type="button" id="imp">백업 불러오기</button><input type="file" id="impf" accept="application/json,.json" hidden></div>
@@ -62,7 +71,7 @@
 <ul id="rules"></ul>
 </section>
 
-<footer class="soft">자료: 서울 열린데이터광장 ‘서울시 외국인관광도시민박업 인허가 정보’(공공누리 1유형). 3일 전 자료가 제공됩니다. 등록 정보라서 실제로 손님을 받는지는 알 수 없습니다. 참고용 계산이며 투자 권유가 아닙니다.</footer>
+<footer class="soft">자료: 서울 열린데이터광장 ‘서울시 외국인관광도시민박업 인허가 정보’, ‘서울시 역사마스터 정보’(공공누리 1유형). 인허가 정보는 3일 전 자료가 제공됩니다. 등록 정보라서 실제로 손님을 받는지는 알 수 없습니다. 참고용 계산이며 투자 권유가 아닙니다.</footer>
 </main>
 <div id="tip" role="tooltip" hidden></div>
 <script src="vendor/leaflet/leaflet.js"></script>

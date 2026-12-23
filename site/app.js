@@ -17,9 +17,9 @@ const KIND = { alive: '1년 넘게 영업', fresh: '최근 1년 신규', gone: '
 const kindOf = p => p.status === 0 ? (p.isNew ? 'fresh' : 'alive') : p.isGone ? 'gone' : null;
 const layers = { gone: L.layerGroup(), alive: L.layerGroup().addTo(map), fresh: L.layerGroup().addTo(map) };
 
-let D = null, area = { gu: '', dong: '' }, metric = 'alive', all = false;
+let ST = [], D = null, area = { gu: '', dong: '' }, metric = 'alive', all = false;
 let C = null, pin = null, ring = null;
-const fresh = () => ({ id: null, name: '', lat: null, lng: null, radius: 300, calc: {}, checks: {} });
+const fresh = () => ({ id: null, name: '', lat: null, lng: null, radius: 300, calc: { byRate: true, fee: 15.5 }, checks: {}, home: {} });
 C = fresh();
 
 const scope = () => D.places.filter(p => (!area.gu || p.gu === area.gu) && (!area.dong || p.dong === area.dong));
@@ -76,7 +76,71 @@ const go = (gu, dong) => {
 };
 
 // 후보지
-const CALC = [['deposit', '보증금', '만 원'], ['setup', '가구·공사·인허가', '만 원'], ['rent', '월세', '만 원'], ['fixed', '관리비·공과금(월)', '만 원'], ['revenue', '예상 월 매출', '만 원'], ['variable', '청소·소모품·수수료', '%']];
+const CALC = [['deposit', '보증금', '만 원'], ['setup', '가구·공사·인허가', '만 원'], ['rent', '월세', '만 원'], ['fixed', '관리비·공과금(월)', '만 원'],
+  ['wk', '평일 1박 요금', '만 원', 1], ['we', '금·토 1박 요금', '만 원', 1], ['occ', '예약률', '%', 1], ['fee', '플랫폼 수수료', '%', 1], ['revenue', '월 입금액(수수료 뺀 뒤)', '만 원', 0], ['variable', '청소·소모품(입금액의)', '%']];
+// 외국인 여행자가 많이 찾는 곳. 위치는 대표 지점 하나로 잡음
+const SIGHTS = [['명동', 37.5636, 126.985], ['경복궁', 37.576, 126.9769], ['인사동', 37.574, 126.9858], ['북촌한옥마을', 37.5826, 126.9836], ['익선동', 37.5742, 126.9895], ['광장시장', 37.5701, 126.9996], ['동대문디자인플라자', 37.5665, 127.0092], ['대학로', 37.5805, 127.0028], ['남산서울타워', 37.5512, 126.9882], ['이태원', 37.5345, 126.9946], ['홍대거리', 37.5551, 126.9236], ['연남동 경의선숲길', 37.561, 126.925], ['망원시장', 37.5561, 126.9062], ['신촌·이대', 37.5588, 126.9425], ['성수동 연무장길', 37.5427, 127.056], ['강남역', 37.4979, 127.0276], ['코엑스', 37.5118, 127.0592], ['잠실 롯데월드', 37.5111, 127.098], ['여의도한강공원', 37.5284, 126.933]];
+const km = d => d < 950 ? `${Math.round(d / 10) * 10}m` : `${(d / 1000).toFixed(1)}km`;
+const cache = {}, seoul = () => cache.seoul ||= (() => { const live = D.places.filter(p => p.status === 0 && p.lat != null), c = Logic.count(D.places); return { station: ST.length ? Logic.middle(live.map(p => Logic.stationsNear(ST, p, 1)[0].d)) : null, fresh: D.places.filter(p => kindOf(p) === 'fresh').length / c.alive * 100, gone: c.gone / (c.alive + c.gone) * 100, old: Logic.survive(D.places, D.ref).rate }; })();
+// 후보지를 자료로 잰 결과. 화면과 조사 문구가 함께 쓴다
+const measure = () => {
+  const a = Logic.around(D.places, C, C.radius), s = seoul(), out = [], at = Logic.around(D.places, C, 3000).inside[0];
+  if (ST.length) {
+    const near = Logic.stationsNear(ST, C, 3), air = Logic.stationsNear(ST.filter(x => /공항/.test(x[1])), C, 1)[0];
+    out.push(['가까운 역', near.map(n => `${n.name}역`.replace('역역', '역') + ` ${km(n.d)}`).join(', '), `가장 가까운 역까지 걸어서 약 ${Logic.walk(near[0].d)}분. 서울 숙소의 가운데 값은 ${km(s.station)}`]);
+    if (air) out.push(['공항철도', `${`${air.name}역`.replace('역역', '역')} ${km(air.d)}`, '']);
+  }
+  out.push(['관광지', SIGHTS.map(([n, lat, lng]) => [n, Logic.meters(C, { lat, lng })]).sort((x, y) => x[1] - y[1]).slice(0, 3).map(([n, d]) => `${n} ${km(d)}`).join(', '), '']);
+  const pc = Math.round(Logic.below(cache['c' + C.radius] ||= Logic.crowd(D.places, C.radius), a.alive));
+  out.push(['경쟁', `반경 ${C.radius}m에 ${n0(a.alive)}곳`, pc < 1 ? '서울에서 영업 중인 숙소들보다 한산한 자리' : `서울에서 영업 중인 숙소의 ${pc}%보다 주변이 붐빔`]);
+  if (a.alive >= 5) {
+    const f = a.inside.filter(p => kindOf(p) === 'fresh').length / a.alive * 100;
+    out.push(['늘어나는 속도', `1년 안에 생긴 곳이 ${Math.round(f)}%`, `서울 전체는 ${Math.round(s.fresh)}%`]);
+    out.push(['최근 폐업', `1년 사이 ${n0(a.gone)}곳 (${(a.gone / (a.alive + a.gone) * 100).toFixed(1)}%)`, `서울 전체는 ${s.gone.toFixed(1)}%`]);
+  }
+  const old = Logic.survive(a.inside, D.ref);
+  if (old.n >= 10) out.push(['오래 버틴 비율', `3년 넘은 ${n0(old.n)}곳 중 ${Math.round(old.rate)}%가 영업 중`, `서울 전체는 ${Math.round(s.old)}%`]);
+  return { rows: out, area: at ? `서울 ${at.gu} ${at.dong}` : '서울' };
+};
+const makePrompt = () => {
+  if (!D || C.lat == null) return '';
+  const m = measure(), c = C.calc, r = Logic.profit(c), h = C.home, has = r.revenue > 0 && (c.rent > 0 || c.fixed > 0);
+  const money = [c.deposit && `보증금 ${man(c.deposit)}`, c.setup && `가구·공사·인허가 ${man(c.setup)}`, c.rent && `월세 ${man(c.rent)}`, c.fixed && `관리비·공과금 월 ${man(c.fixed)}`, c.variable && `청소·소모품은 입금액의 ${c.variable}%`].filter(Boolean);
+  return `서울에서 외국인관광도시민박업 숙소를 새로 낼지 판단하려고 해. 에어비앤비, 부킹닷컴, 아고다에서 손님을 받을 거야. 아래 [확인된 자료]를 바탕으로 웹을 검색해서 이 자리의 입지를 분석해 줘.
+
+[후보]
+- 위치: ${m.area} 부근 (위도 ${C.lat}, 경도 ${C.lng})
+- 숙소: ${[h.type || '형태 모름', h.guests && `최대 ${h.guests}명`, h.memo].filter(Boolean).join(', ')}
+
+[확인된 자료] 서울시 공개 자료 ${D.generated.slice(0, 10)} 기준, 거리는 직선
+${m.rows.map(([k, v, w]) => `- ${k}: ${v}${w ? ` (${w})` : ''}`).join('\n')}
+
+[돈]
+${money.length ? money.map(t => '- ' + t).join('\n') : '- 아직 정하지 않음. 월세는 추정하지 말고 "입력 필요"로 적어 줘'}${has ? `\n- 내 계산: 월 입금액 ${man(r.revenue)}일 때 한 달에 ${r.net >= 0 ? `${man(r.net)} 남음` : `${man(-r.net)} 손해`}. 월 입금액이 ${man(r.breakEven)}보다 적으면 손해` : ''}
+
+[조사할 것]
+1. 이 동네에 누가 왜 묵는지, 몰리는 달과 비는 달
+2. 1km 안에서 크기가 비슷한 숙소 5곳 이상의 평일·주말·성수기 1박 요금. 숙소마다 링크와 조회한 날짜
+3. 역에서 걸어오는 길의 언덕, 계단, 밤길, 캐리어 끌기
+4. 민원, 단속, 재개발처럼 이 동네에서 조심할 일
+5. 서울시와 관할 구청의 외국인관광도시민박업 등록 요건 중 이 후보에서 걸릴 만한 것
+
+[지킬 것]
+- [확인된 자료]의 숫자는 바꾸거나 다시 추정하지 마.
+- 찾지 못한 것은 "확인 못 함", 추정은 "추정"이라고 쓰고 근거를 적어 줘. 점수는 매기지 마.
+- 예약률은 공개된 근거가 없으면 정하지 말고 40%, 55%, 70% 세 경우로 계산해 줘.
+- 에어비앤비 수수료는 호스트 부담 15.5%로 계산해 줘(2026년 5월 25일부터). 다른 플랫폼은 찾아서 출처를 적어 줘.
+- 나쁜 점을 먼저 말해 줘. 자리가 별로면 하지 말라고 분명히 말해 줘.
+
+[답하는 순서]
+1. 결론: "추진", "조건부", "보류" 중 하나와 이유 세 문장
+2. 주변 숙소 요금 표
+3. 예약률 40%, 55%, 70%일 때 월 입금액과 남는 돈 표
+4. 나쁜 점 3개와 좋은 점 3개, 각각의 근거
+5. 계약 전에 현장에서 확인할 것 5개
+6. 출처 링크`;
+};
+const drawPrompt = () => { if ($('pv').open) $('prompt').textContent = makePrompt() || '지도에 후보를 먼저 놓아 주세요.'; };
 const place = (lat, lng) => {
   C.lat = +lat.toFixed(6); C.lng = +lng.toFixed(6);
   if (!pin) {
@@ -94,13 +158,19 @@ const drawNear = () => {
   $('nnote').textContent = !a.inside.length ? '이 반경에는 등록된 적이 있는 곳이 없습니다.' : `최근 1년 사이 ${grow > 0 ? `${n0(grow)}곳 늘었습니다` : grow < 0 ? `${n0(-grow)}곳 줄었습니다` : '늘지도 줄지도 않았습니다'}.${a.median == null ? '' : ` 지금까지 문 닫은 ${n0(a.closedAll)}곳은 등록하고 ${a.median < 1 ? '한 달 안' : a.median + '개월 안팎'}에 닫은 경우가 가운데 값입니다.`}`;
   $('nlist').innerHTML = a.inside.filter(p => p.status === 0).slice(0, 10).map(p => `<li>${esc(p.name)}<b>${n0(p.d)}m</b><span>${esc(p.addr)}</span><span>${day(p.open)}</span></li>`).join('') || '<li>영업 중인 곳이 없습니다.</li>';
   for (const b of $('radius').children) b.setAttribute('aria-pressed', +b.dataset.v === C.radius);
+  $('site').innerHTML = measure().rows.map(([k, v, w]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}${w ? `<small>${esc(w)}</small>` : ''}</td></tr>`).join('');
+  drawPrompt();
 };
 const drawCalc = () => {
-  const c = C.calc, ready = c.revenue > 0 && (c.rent > 0 || c.fixed > 0), r = Logic.profit(c);
-  $('out').innerHTML = !ready ? '<p class="soft">월세와 예상 월 매출을 넣으면 계산합니다.</p>' : `<strong>한 달에 ${r.net >= 0 ? `${man(r.net)} 남습니다` : `${man(-r.net)} 손해입니다`}</strong><p>${r.payback ? `들인 돈 ${man(c.setup)}은 약 ${Math.ceil(r.payback)}개월이면 회수합니다. ` : ''}처음에 ${man(r.cash)}이 필요합니다${c.deposit ? '(보증금 포함)' : ''}.</p><p>매출이 20% 줄면 한 달에 ${r.low >= 0 ? `${man(r.low)} 남고` : `${man(-r.low)} 손해이고`}, 월 매출이 ${r.breakEven == null ? '얼마여도 이익이 나지 않습니다' : `${man(r.breakEven)}보다 적으면 손해입니다`}.</p><p class="soft">세금과 본인 인건비는 빼지 않았습니다.</p>`;
+  const c = C.calc, r = Logic.profit(c), ready = r.revenue > 0 && (c.rent > 0 || c.fixed > 0);
+  for (const [k, , , by] of CALC) if (by !== undefined) $('c-' + k).parentElement.hidden = !!by !== !!c.byRate;
+  for (const b of $('mode').children) b.setAttribute('aria-pressed', !!b.dataset.v === !!c.byRate);
+  drawPrompt();
+  $('out').innerHTML = !ready ? `<p class="soft">월세와 ${c.byRate ? '1박 요금, 예약률' : '월 입금액'}을 넣으면 계산합니다.</p>` : `<strong>한 달에 ${r.net >= 0 ? `${man(r.net)} 남습니다` : `${man(-r.net)} 손해입니다`}</strong><p>${r.payback ? `들인 돈 ${man(c.setup)}은 약 ${Math.ceil(r.payback)}개월이면 회수합니다. ` : ''}처음에 ${man(r.cash)}이 필요합니다${c.deposit ? '(보증금 포함)' : ''}.</p>${c.byRate ? `<p>수수료를 뺀 월 입금액은 ${man(r.revenue)}입니다. ${r.breakOcc > 100 ? '이 요금으로는 방이 다 차도 손해입니다' : `예약률이 ${Math.ceil(r.breakOcc)}%보다 낮으면 손해입니다`}.</p><table><tr><th>예약률</th>${[40, 55, 70].map(o => `<th>${o}%</th>`).join('')}</tr><tr><td>한 달에 남는 돈</td>${[40, 55, 70].map(o => `<td>${man(r.atOcc(o))}</td>`).join('')}</tr></table>` : `<p>입금액이 20% 줄면 한 달에 ${r.low >= 0 ? `${man(r.low)} 남고` : `${man(-r.low)} 손해이고`}, 월 입금액이 ${r.breakEven == null ? '얼마여도 이익이 나지 않습니다' : `${man(r.breakEven)}보다 적으면 손해입니다`}.</p>`}<p class="soft">세금과 본인 인건비는 빼지 않았습니다.</p>`;
 };
 const fill = () => {
   for (const [k] of CALC) $('c-' + k).value = C.calc[k] ? n0x(C.calc[k]) : '';
+  for (const k of ['type', 'guests', 'memo']) $('a-' + k).value = C.home[k] || '';
   $('cname').value = C.name; $('save').textContent = C.id ? '바뀐 내용 저장' : '후보 저장';
   if (C.lat != null) place(C.lat, C.lng); else { pin?.remove(); ring?.remove(); pin = ring = null; drawNear(); }
   drawCalc(); drawRules();
@@ -110,7 +180,7 @@ const KEY = 'oedomin.candidates';
 const store = { get() { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch { return false; } } };
 const drawSaved = () => {
   const list = store.get().map(c => ({ c, r: Logic.profit(c.calc || {}), a: D && c.lat != null ? Logic.around(D.places, c, c.radius) : null })).sort((x, y) => y.r.net - x.r.net);
-  $('saved').innerHTML = list.map(({ c, r, a }) => `<li><b>${esc(c.name)}</b><p class="soft">${c.calc?.revenue ? `월 ${man(r.net)}${r.payback ? `, 회수 ${Math.ceil(r.payback)}개월` : ''}` : '수익 계산 전'} · ${a ? `반경 ${c.radius}m에 ${n0(a.alive)}곳 (1년 신규 ${n0(a.fresh)})` : '위치 없음'} · 요건 ${Object.values(c.checks || {}).filter(Boolean).length}/${RULES.length}</p><div class="row"><button type="button" data-o="${esc(c.id)}">열기</button><button type="button" data-x="${esc(c.id)}">삭제</button></div></li>`).join('') || '<li class="soft">아직 없습니다.</li>';
+  $('saved').innerHTML = list.map(({ c, r, a }) => `<li><b>${esc(c.name)}</b><p class="soft">${r.revenue ? `월 ${man(r.net)}${r.payback ? `, 회수 ${Math.ceil(r.payback)}개월` : ''}` : '수익 계산 전'} · ${a ? `반경 ${c.radius}m에 ${n0(a.alive)}곳 (1년 신규 ${n0(a.fresh)})` : '위치 없음'} · 요건 ${Object.values(c.checks || {}).filter(Boolean).length}/${RULES.length}</p><div class="row"><button type="button" data-o="${esc(c.id)}">열기</button><button type="button" data-x="${esc(c.id)}">삭제</button></div></li>`).join('') || '<li class="soft">아직 없습니다.</li>';
 };
 
 // 등록 요건
@@ -149,6 +219,14 @@ $('q').oninput = e => {
 };
 $('hits').onclick = e => { const at = e.target.closest('button')?.dataset.at; if (at) { map.setView(at.split(',').map(Number), 17); $('hits').innerHTML = ''; } };
 $('calc').innerHTML = CALC.map(([k, t, u]) => `<div><label for="c-${k}">${t}</label><input id="c-${k}" data-k="${k}" inputmode="decimal"><span>${u}</span></div>`).join('');
+$('mode').onclick = e => { if (e.target.dataset.v === undefined) return; C.calc.byRate = !!e.target.dataset.v; drawCalc(); };
+$('ask').oninput = e => { C.home[e.target.id.slice(2)] = e.target.value.trim().slice(0, 200); if (C.id) persist(); drawPrompt(); };
+$('pv').ontoggle = drawPrompt;
+$('copy').onclick = async () => {
+  const t = makePrompt(), b = $('copy');
+  if (!t) { b.textContent = '지도에 후보를 먼저 놓아 주세요'; } else try { await navigator.clipboard.writeText(t); b.textContent = '복사했습니다'; } catch { $('pv').open = true; $('prompt').textContent = t; b.textContent = '아래에서 직접 복사해 주세요'; }
+  setTimeout(() => b.textContent = '조사 문구 복사', 2500);
+};
 $('calc').onsubmit = () => false;
 $('calc').oninput = e => { const v = parseFloat(e.target.value.replace(/[^\d.]/g, '')); C.calc[e.target.dataset.k] = isFinite(v) ? v : 0; drawCalc(); };
 $('calc').addEventListener('focusout', e => { const v = C.calc[e.target.dataset.k]; if (e.target.dataset.k) e.target.value = v ? n0x(v) : ''; });
@@ -164,7 +242,7 @@ $('save').onclick = () => {
 };
 $('saved').onclick = e => {
   const { o, x } = e.target.dataset;
-  if (o) { C = { ...fresh(), ...store.get().find(c => c.id === o) }; fill(); if (C.lat != null) map.setView([C.lat, C.lng], 16); $('say').textContent = `‘${C.name}’ 열었습니다.`; $('panel').scrollTo?.({ top: 0 }); }
+  if (o) { C = { ...fresh(), ...store.get().find(c => c.id === o) }; C.home ||= {}; fill(); if (C.lat != null) map.setView([C.lat, C.lng], 16); $('say').textContent = `‘${C.name}’ 열었습니다.`; $('panel').scrollTo?.({ top: 0 }); }
   if (x) { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = '한 번 더 누르면 삭제'; return; } store.set(store.get().filter(c => c.id !== x)); if (C.id === x) { C = fresh(); fill(); } drawSaved(); }
 };
 $('exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(store.get(), null, 1)], { type: 'application/json' })); a.download = 'oedomin-candidates.json'; a.click(); URL.revokeObjectURL(a.href); };
@@ -185,6 +263,7 @@ fill();
   try {
     const res = await fetch('data/places.json', { cache: 'no-cache' });
     if (res.status === 404) { $('asof').textContent = '아직 받은 자료가 없습니다. 깃허브의 Actions에서 ‘자료 갱신과 배포’를 한 번 실행해 주세요.'; return; }
+    ST = await fetch('data/stations.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []);
     D = Logic.parse(await res.json());
   } catch { $('asof').textContent = '자료를 불러오지 못했습니다. 새로고침해 주세요.'; return; }
   const c = Logic.count(D.places), late = (Date.now() - new Date(D.generated.replace(' ', 'T') + ':00+09:00')) / 864e5;
