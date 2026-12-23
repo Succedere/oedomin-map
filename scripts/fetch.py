@@ -1,4 +1,4 @@
-"""서울시 외국인관광도시민박업 인허가 정보를 받아 site/data/places.json으로 저장한다.
+"""서울시 외국인관광도시민박업 인허가 정보와 지하철역 위치를 받아 site/data에 저장한다.
 
 실행: SEOUL_API_KEY=인증키 python scripts/fetch.py
 문제가 있으면 기존 파일을 건드리지 않고 이유를 출력한 뒤 멈춘다.
@@ -16,7 +16,8 @@ from pathlib import Path
 
 from pyproj import Transformer
 
-SERVICE = "LOCALDATA_031104"
+SERVICE = "LOCALDATA_031104"  # 외국인관광도시민박업 인허가 정보
+STATIONS = "subwayStationMaster"  # 역사마스터 정보 (역 이름, 호선, 위경도)
 BASE = os.environ.get("SEOUL_API_BASE", "http://openapi.seoul.go.kr:8088")
 PAGE = 1000  # 한 번에 받을 수 있는 최대 건수
 # 좌표계. 지도에서 동서로 약 250m 어긋나면 "EPSG:2097"로 바꾼다.
@@ -44,8 +45,8 @@ class Stop(Exception):
     """사용자가 읽고 고칠 수 있는 오류"""
 
 
-def request_page(key, start, end):
-    path = "/".join([urllib.parse.quote(key, safe=""), "json", SERVICE, str(start), str(end), ""])
+def request_page(key, start, end, service=SERVICE):
+    path = "/".join([urllib.parse.quote(key, safe=""), "json", service, str(start), str(end), ""])
     last = ""
     for attempt in range(4):
         if attempt:
@@ -64,7 +65,7 @@ def request_page(key, start, end):
             text = re.search(r"<MESSAGE>(.*?)</MESSAGE>", body, re.S)
             data = {"RESULT": {"CODE": code.group(1).strip() if code else "형식 오류",
                                "MESSAGE": re.sub(r"<!\[CDATA\[|\]\]>", "", text.group(1)).strip() if text else "JSON이 아닌 응답"}}
-        box = data.get(SERVICE)
+        box = data.get(service)
         result = (box or data).get("RESULT", {})
         code = result.get("CODE", "")
         if box and code == "INFO-000":
@@ -156,6 +157,29 @@ def check_against_previous(rows):
         raise Stop(f"건수가 갑자기 줄었습니다 ({before:,} → {len(rows):,}). 기존 자료를 그대로 두고 멈춥니다.")
 
 
+def save_stations(key):
+    """역 위치. 실패해도 숙소 자료 갱신은 계속하고, 전에 받은 파일을 그대로 쓴다."""
+    try:
+        raw = request_page(key, 1, PAGE, STATIONS)["row"]
+        missing = {"BLDN_NM", "ROUTE", "LAT", "LOT"} - set(raw[0])
+        if missing:
+            raise Stop(f"역 자료의 칸 이름이 달라졌습니다. 실제 칸: {', '.join(raw[0])}")
+        found = {}
+        for d in raw:
+            lat, lng = number(d["LAT"]), number(d["LOT"])
+            name = re.sub(r"\(.*?\)", "", str(d["BLDN_NM"])).strip()
+            if name and lat and lng and 37.40 < lat < 37.72 and 126.70 < lng < 127.25:
+                found[(name, str(d["ROUTE"]).strip())] = [name, str(d["ROUTE"]).strip(), round(lat, 6), round(lng, 6)]
+        if len(found) < 200:
+            raise Stop(f"역이 {len(found)}개뿐입니다")
+    except (Stop, KeyError, IndexError) as e:
+        print(f"::warning title=역 위치는 갱신하지 못함::{e}")
+        return
+    rows = ",\n".join(json.dumps(found[k], ensure_ascii=False, separators=(",", ":")) for k in sorted(found))
+    OUT.with_name("stations.json").write_text("[\n" + rows + "\n]\n", "utf-8")
+    print(f"역 {len(found)}개 저장")
+
+
 def main():
     key = os.environ.get("SEOUL_API_KEY", "").strip()
     if not key:
@@ -176,6 +200,7 @@ def main():
     alive = sum(r[9] == 0 for r in rows)
     print(f"저장 {len(rows):,}곳 (영업 {alive:,}, 휴업 {sum(r[9] == 1 for r in rows):,}, 폐업·취소 {sum(r[9] == 2 for r in rows):,})")
     print("참고: " + ", ".join(f"{k} {v:,}곳" for k, v in skip.items()))
+    save_stations(key)
 
 
 if __name__ == "__main__":

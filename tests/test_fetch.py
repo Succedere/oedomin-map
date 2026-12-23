@@ -39,9 +39,17 @@ def make(n=None):
 
 class Server(BaseHTTPRequestHandler):
     rows, total, fail = [], None, {}
+    stations = [{"BLDN_ID": str(i), "BLDN_NM": f"가짜{i // 2}(부역명)", "ROUTE": "공항철도1호선" if i % 40 == 0 else f"{i % 9 + 1}호선",
+                 "LAT": str(37.45 + i % 25 * .01), "LOT": str(126.85 + i // 25 * .016)} for i in range(400)]
 
     def do_GET(self):
-        _, key, _, _, a, b, *_ = self.path.split("/")
+        _, key, _, service, a, b, *_ = self.path.split("/")
+        if service == "subwayStationMaster":
+            rows = Server.stations
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({service: {"list_total_count": len(rows), "RESULT": {"CODE": "INFO-000", "MESSAGE": ""}, "row": rows}}).encode())
+            return
         if Server.fail.get(a, 0) > 0:
             Server.fail[a] -= 1
             self.send_error(502)
@@ -86,12 +94,18 @@ if __name__ == "__main__":
         assert not any("층" in r[4] or "호" in r[4] or "(" in r[4] for r in d["rows"]), "층·호가 남음"
         assert sum(r[7] == 0 for r in d["rows"]) == 2, "말이 안 되는 날짜가 남음"
         assert max(abs(r[5] - AREAS[r[2]][0]) for r in d["rows"] if r[5]) < .05
+        st = json.loads(OUT.with_name("stations.json").read_text("utf-8"))
+        assert len(st) == 400 and st[0][0] == "가짜0", st[:2]
         good = OUT.read_bytes()
         for name, kw, word in [("건수 급감", {"rows": make(5000)}, "갑자기 줄었습니다"), ("일부만 옴", {"total": 12000}, "다 받지 못했습니다"),
                                ("칸 이름 변경", {"rows": [{("NEWX" if k == "X" else k): v for k, v in r.items()} for r in make()]}, "칸 이름이 달라졌습니다")]:
             code, out = run(**kw)
             assert code == 1 and word in out and OUT.read_bytes() == good, (name, out)
             print("통과:", name)
+        keep_st, Server.stations = OUT.with_name("stations.json").read_bytes(), [{"NAME": "?"}]
+        code, out = run()
+        assert code == 0 and "::warning" in out and OUT.with_name("stations.json").read_bytes() == keep_st, out
+        print("통과: 역 자료가 깨져도 숙소 자료는 갱신")
         print("모두 통과")
     finally:
         if "--keep" not in sys.argv:

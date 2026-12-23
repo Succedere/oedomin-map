@@ -5,7 +5,7 @@ on:
     - cron: "17 21 * * *" # 매일 한국 시간 오전 6시 17분
   workflow_dispatch: # 'Run workflow' 버튼
   push:
-    branches: [main] # 화면 코드를 고치면 바로 다시 배포
+    branches: [main] # 화면 코드를 고치면 바로 다시 배포. 커밋 메시지에 [자료]가 있으면 자료도 새로 받음
 
 permissions:
   contents: write
@@ -24,12 +24,12 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[자료]')
         with:
           python-version: "3.13"
 
       - name: 서울시 자료 받기
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[자료]')
         env:
           SEOUL_API_KEY: ${{ secrets.SEOUL_API_KEY }}
         run: |
@@ -38,7 +38,7 @@ jobs:
           python scripts/to_sqlite.py
 
       - name: SQL 조회용 파일 올려 두기
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[자료]')
         uses: actions/upload-artifact@v7
         with:
           name: oedomin-sqlite
@@ -46,11 +46,11 @@ jobs:
           retention-days: 14
 
       - name: 바뀐 자료 저장
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[자료]')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/data/places.json
+          git add site/data
           git diff --cached --quiet || git commit -m "자료 갱신 $(TZ=Asia/Seoul date +%F)"
           git pull --rebase && git push
 
