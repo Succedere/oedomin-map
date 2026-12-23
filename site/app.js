@@ -22,32 +22,51 @@ const vworld = (path, params) => new Promise((ok, no) => { // 다른 주소의 �
   s.src = `https://api.vworld.kr/req/${path}?${new URLSearchParams({ ...params, format: 'json', key: VW, domain: location.origin, callback: cb })}`;
   document.head.append(s);
 });
+// 실패하면 연결 문제인지 키 문제인지 알 수 있게 이유를 담아 던진다
+const askVworld = async (path, params) => {
+  const { response: r } = await vworld(path, params).catch(() => { throw Object.assign(new Error('브이월드에 연결하지 못했습니다. 해외이거나 회사 망이면 막힐 수 있습니다.'), { offline: true }); });
+  if (r?.status === 'ERROR') throw new Error(`브이월드 답변: ${r.error?.text || r.error?.code || '이유 없음'}`);
+  return r;
+};
 let zoneLayer = null;
 if (VW) {
   $('zone').hidden = false;
   map.createPane('zone').style.zIndex = 250;
   zoneLayer = L.tileLayer.wms('https://api.vworld.kr/req/wms', { pane: 'zone', layers: 'lt_c_uq111', styles: 'lt_c_uq111', format: 'image/png', transparent: true, version: '1.3.0', opacity: .5, key: VW, domain: location.origin, attribution: '용도지역 © 브이월드' });
-  $('zoneon').onchange = e => { e.target.checked ? zoneLayer.addTo(map) : zoneLayer.remove(); $('zonekey').hidden = !e.target.checked; };
+  let got = 0, bad = 0;
+  const say = t => { $('zonemsg').textContent = t; $('zonemsg').hidden = !t; };
+  zoneLayer.on('loading', () => { got = bad = 0; }).on('tileload', () => { got++; say(''); }).on('tileerror', () => { bad++; }).on('load', async () => {
+    if (got || !bad) return;
+    say('색을 불러오지 못했습니다. 이유를 확인하는 중입니다.');
+    const why = await zoneAt(37.5665, 126.978).then(() => '브이월드 지도 그림만 응답하지 않습니다. 잠시 뒤 다시 켜 보세요.', e => e.message);
+    if (!got && $('zoneon').checked) say(why);
+  });
+  $('zoneon').onchange = e => { say(''); e.target.checked ? zoneLayer.addTo(map) : zoneLayer.remove(); $('zonekey').hidden = !e.target.checked; };
 }
+const zoneAt = (lat, lng) => askVworld('data', { service: 'data', request: 'GetFeature', data: 'LT_C_UQ111', geomFilter: `POINT(${lng} ${lat})`, geometry: 'false', crs: 'EPSG:4326', size: '10' });
 const zones = new Map(); // '위도,경도' → 용도지역 이름
+let zoneFail = null; // 마지막 실패 { at, why }
 const askZone = async () => {
   const at = `${C.lat},${C.lng}`;
   if (!VW || C.lat == null || zones.has(at)) return;
-  zones.set(at, '확인 중');
+  zones.set(at, '확인 중'); zoneFail = null;
   try {
-    const r = (await vworld('data', { service: 'data', request: 'GetFeature', data: 'LT_C_UQ111', geomFilter: `POINT(${C.lng} ${C.lat})`, geometry: 'false', crs: 'EPSG:4326', size: '10' })).response;
-    const names = (r?.result?.featureCollection?.features || []).map(f => f.properties?.uname).filter(Boolean);
-    zones.set(at, names.length ? [...new Set(names)].join(', ') : r?.status === 'NOT_FOUND' ? '정보 없음' : '');
-  } catch { zones.set(at, ''); }
-  if (!zones.get(at)) zones.delete(at);
+    const r = await zoneAt(C.lat, C.lng), names = (r?.result?.featureCollection?.features || []).map(f => f.properties?.uname).filter(Boolean);
+    zones.set(at, names.length ? [...new Set(names)].join(', ') : '정보 없음');
+  } catch (e) { zones.delete(at); zoneFail = { at, why: e.message }; }
   if (at === `${C.lat},${C.lng}`) drawSite();
 };
-const findAddress = async q => {
+const findAddress = async q => { // 못 찾으면 null, 물어보지도 못했으면 오류
   const address = /서울/.test(q) ? q : '서울특별시 ' + q;
+  let failed = null, answered = false;
   for (const type of ['road', 'parcel']) {
-    const r = (await vworld('address', { service: 'address', request: 'getcoord', version: '2.0', crs: 'epsg:4326', address, refine: 'true', type })).response;
-    if (r?.status === 'OK') return [+r.result.point.y, +r.result.point.x];
+    try {
+      const r = await askVworld('address', { service: 'address', request: 'getcoord', version: '2.0', crs: 'epsg:4326', address, refine: 'true', type });
+      if (r?.status === 'OK') return [+r.result.point.y, +r.result.point.x];
+      answered = true;
+    } catch (e) { if (e.offline) throw e; failed = e; }
   }
+  if (failed && !answered) throw failed;
   return null;
 };
 const KIND = { alive: '1년 넘게 영업', fresh: '최근 1년 신규', gone: '최근 1년 폐업' };
@@ -200,7 +219,7 @@ const drawNear = () => {
   drawSite(); askZone();
 };
 const drawSite = () => {
-  $('site').innerHTML = measure().rows.map(([k, v, w]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}${w ? `<small>${esc(w)}</small>` : ''}</td></tr>`).join('');
+  $('site').innerHTML = [...measure().rows, ...(zoneFail?.at === `${C.lat},${C.lng}` ? [['용도지역', '확인하지 못함', zoneFail.why]] : [])].map(([k, v, w]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}${w ? `<small>${esc(w)}</small>` : ''}</td></tr>`).join('');
   drawPrompt();
 };
 const drawCalc = () => {
@@ -264,11 +283,14 @@ $('hits').onclick = async e => {
   const b = e.target.closest('button'), at = b?.dataset.at;
   if (b?.dataset.find) {
     b.textContent = '주소를 찾는 중입니다';
-    const p = await findAddress(b.dataset.find).catch(() => null);
-    if (p) { map.setView(p, 17); place(...p); $('hits').innerHTML = ''; } else b.textContent = '주소를 찾지 못했습니다. 도로명이나 지번을 다시 확인해 주세요.';
+    try {
+      const p = await findAddress(b.dataset.find);
+      if (p) { map.setView(p, 17); place(...p); $('hits').innerHTML = ''; } else b.textContent = '주소를 찾지 못했습니다. 도로명이나 지번을 다시 확인해 주세요.';
+    } catch (err) { b.textContent = `${err.message} 지도를 눌러서도 후보를 놓을 수 있습니다.`; }
     return;
   }
-  if (at) { map.setView(at.split(',').map(Number), 17); $('hits').innerHTML = ''; } };
+  if (at) { map.setView(at.split(',').map(Number), 17); $('hits').innerHTML = ''; }
+};
 $('calc').innerHTML = CALC.map(([k, t, u]) => `<div><label for="c-${k}">${t}</label><input id="c-${k}" data-k="${k}" inputmode="decimal"><span>${u}</span></div>`).join('');
 $('mode').onclick = e => { if (e.target.dataset.v === undefined) return; C.calc.byRate = !!e.target.dataset.v; drawCalc(); };
 $('ask').oninput = e => { C.home[e.target.id.slice(2)] = e.target.value.trim().slice(0, 200); if (C.id) persist(); drawPrompt(); };
