@@ -19,17 +19,20 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    env: # 화면 코드만 고쳐 올렸을 때는 자료를 다시 받지 않는다
+      PLACES: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[자료]') }}
+      RENT: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[시세]') }}
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
-        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[자료]')
+        if: env.PLACES == 'true'
         with:
           python-version: "3.13"
 
       - name: 서울시 자료 받기
-        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[자료]')
+        if: env.PLACES == 'true'
         env:
           SEOUL_API_KEY: ${{ secrets.SEOUL_API_KEY }}
         run: |
@@ -38,15 +41,22 @@ jobs:
           python scripts/to_sqlite.py
 
       - name: SQL 조회용 파일 올려 두기
-        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[자료]')
+        if: env.PLACES == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: oedomin-sqlite
           path: oedomin.sqlite
           retention-days: 14
 
+      - name: 월세 시세 받기 (일주일에 한 번)
+        if: env.RENT == 'true'
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          RENT_FORCE: ${{ contains(github.event.head_commit.message, '[시세]') }}
+        run: python3 scripts/rent.py
+
       - name: 바뀐 자료 저장
-        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[자료]')
+        if: env.PLACES == 'true' || env.RENT == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
