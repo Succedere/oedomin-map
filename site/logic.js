@@ -69,6 +69,14 @@ const Logic = {
     const lived = inside.filter(p => p.close && p.open).map(p => Logic.months(p.open, p.close)).sort((a, b) => a - b);
     return { ...Logic.count(inside), inside, closedAll: lived.length, median: lived.length ? lived[Math.floor(lived.length / 2)] : null };
   },
+  // 동네 월세 시세. 그 동의 계약이 10건보다 적으면 구 전체로 넓힌다
+  rentAt(file, gu, dong, band) {
+    const get = (d, t) => { const r = file.rows.find(x => x[0] === gu && x[1] === d && x[2] === t && x[3] === band); return r && { n: r[4], deposit: r[5], rent: r[6], low: r[7], mid: r[8], high: r[9] }; };
+    const wide = !((get(dong, 'a')?.n || 0) >= 10), d = wide ? '' : dong, all = get(d, 'a');
+    return all ? { gu, dong, wide, found: get(dong, 'a')?.n || 0, all, v: get(d, 'v'), h: get(d, 'h') } : null;
+  },
+  // 보증금 1,000만 원 = 월세 5만 원으로 바꿔 합친 값(만 원)
+  even(deposit, rent) { return (rent || 0) + (deposit || 0) / 200; },
   months(from, to) {
     return (Math.floor(to / 10000) - Math.floor(from / 10000)) * 12 + (Math.floor(to / 100) % 100) - (Math.floor(from / 100) % 100);
   },
