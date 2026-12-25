@@ -135,13 +135,18 @@ const Logic = {
   },
   // 할인은 하나씩 차례로 곱한다. 10%와 10%면 20%가 아니라 19%
   after: offs => offs.reduce((v, o) => v * (1 - o / 100), 1),
+  // 인원에 따른 요금: 요금에 든 인원보다 적으면 할인(부킹닷컴 방식), 많으면 추가 요금(에어비앤비 방식). [곱할 값, 더할 값]
+  byGuests(p, guests) {
+    if (!p.people || guests === p.people) return [1, 0];
+    return guests > p.people ? [1, (guests - p.people) * p.extra] : [1 - (p.less[p.people - guests - 1] ?? p.less.at(-1) ?? 0) / 100, 0];
+  },
   // 목표 입금액을 받으려면 플랫폼에 넣을 1박 요금. 1,000원 단위
-  price: (target, p) => Math.round(target / (1 - p.fee / 100) / Logic.after(p.offs) * 10) / 10,
+  price(target, p, guests) { const [x, more] = Logic.byGuests(p, guests); return Math.round((target / (1 - p.fee / 100) / Logic.after(p.offs) - more) / x * 10) / 10; },
   // 예약 한 건: 게스트가 내는 돈과 내 통장에 들어올 돈
-  stay(rule, p, prices, guests) {
-    const n = prices.length, long = n >= 28 ? rule.month : n >= 7 ? rule.week : 0, more = Math.max(0, guests - rule.guests) * rule.extra;
-    const pays = prices.reduce((a, v) => a + (v + more) * Logic.after(p.offs), 0) * (1 - long / 100) + p.clean;
-    return { long, pays, gets: pays * (1 - p.fee / 100) };
+  stay(p, prices, guests) {
+    const n = prices.length, offs = n >= 28 && p.month.length ? p.month : n >= 7 && p.week.length ? p.week : p.offs, [x, more] = Logic.byGuests(p, guests);
+    const pays = prices.reduce((a, v) => a + (v * x + more) * Logic.after(offs), 0) + p.clean;
+    return { offs, long: offs !== p.offs, pays, gets: pays * (1 - p.fee / 100) };
   },
   // 같은 요금이 이어지는 날끼리 묶기
   runs(list) {

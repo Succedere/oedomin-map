@@ -90,10 +90,13 @@
 <h2>고른 날짜의 추천</h2>
 <div class="form three"><div><label for="r-in">체크인</label><input type="date" id="r-in"></div><div><label for="r-n">숙박</label><input id="r-n" inputmode="numeric"><span>박</span></div><div><label for="r-g">인원</label><input id="r-g" inputmode="numeric"><span>명</span></div></div>
 <div id="r-out" aria-live="polite"></div>
-<div id="r-now"></div>
+<h3 id="r-nowh">지금 넣어 둔 요금이면</h3><ul id="r-diff"></ul>
 <details><summary>하룻밤씩 보기</summary><table id="r-nights"></table></details>
 </div>
 </div>
+<div id="r-policy"><h2>시기별 요금표</h2>
+<p class="soft">플랫폼마다 넣을 1박 요금(만 원)입니다. 어느 플랫폼으로 예약해도 목표 입금액이 들어오도록 맞췄습니다. 작은 글씨는 지금 넣어 둔 요금에서 얼마나 올리거나(▲) 내릴지(▼)입니다.</p>
+<table id="r-table"></table></div>
 <h2>주변 숙소와 비교</h2>
 <p class="soft">에어비앤비에서 크기가 비슷한 숙소를 직접 찾아 화면에 보이는 1박 요금을 쉼표로 적으세요. 약관에 걸릴 수 있어 저절로 모으지는 않습니다.</p>
 <div class="form"><div><label for="r-low">평일 요금들 (만 원)</label><input id="r-low" inputmode="text" placeholder="예: 9.8, 11, 12.5"></div><div><label for="r-high">금·토 요금들 (만 원)</label><input id="r-high" inputmode="text" placeholder="예: 15, 18, 21"></div></div>
@@ -106,8 +109,8 @@
 <h3>달마다 어느 시기인지</h3>
 <div id="r-months"></div>
 <h3>플랫폼</h3>
-<p class="soft">수수료는 정산서의 수수료 ÷ 판매가입니다. 부가세도 넣으세요. 할인은 걸어 둔 것을 쉼표로 적습니다. 수수료를 비우면 그 플랫폼은 빼고 보여 줍니다.</p>
-<table id="r-plat"></table>
+<p class="soft">수수료는 정산서의 수수료 ÷ 판매가이고 부가세도 넣습니다. 비우면 그 플랫폼은 빼고 보여 줍니다. 할인은 그때 함께 붙는 것을 모두 쉼표로 적습니다(예: 10, 10).</p>
+<div id="r-plat"></div>
 <h3>조정</h3>
 <div class="form" id="r-etc"></div>
 <h3>특별한 날</h3>
