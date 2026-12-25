@@ -292,9 +292,9 @@ const RULES = [['live', '신청하는 사람이 그 집에 주민등록하고 �
 const drawRules = () => { $('rules').innerHTML = RULES.map(([k, t, w, u]) => `<li><label><input type="checkbox" data-r="${k}" ${C.checks[k] ? 'checked' : ''}><span>${t}<small>${w}${u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">근거</a>` : ''}</small></span></label></li>`).join(''); };
 
 // 조작
-const TABS = ['market', 'spot', 'rule'];
+const TABS = ['market', 'spot', 'rate', 'rule'];
 let tab = 'market';
-const show = t => { tab = t; for (const x of TABS) { $(x).hidden = x !== t; $('t-' + x).setAttribute('aria-selected', x === t); } if (t === 'market' && D) drawMarket(); if (t === 'spot') { drawNear(); drawSaved(); } };
+const show = t => { tab = t; for (const x of TABS) { $(x).hidden = x !== t; $('t-' + x).setAttribute('aria-selected', x === t); } document.body.classList.toggle('wide', t === 'rate'); map.invalidateSize(); if (t === 'market' && D) drawMarket(); if (t === 'spot') { drawNear(); drawSaved(); } };
 $('tabs').onclick = e => { const t = e.target.id?.slice(2); if (TABS.includes(t)) show(t); };
 $('layers').innerHTML = Object.entries(KIND).map(([k, t]) => `<label><input type="checkbox" data-l="${k}" ${k === 'gone' ? '' : 'checked'}><i class="dot" style="background:var(--${k})"></i>${t}</label>`).join('');
 $('layers').onchange = e => { const l = layers[e.target.dataset.l]; e.target.checked ? l.addTo(map) : l.remove(); };
@@ -329,6 +329,7 @@ $('hits').onclick = async e => {
 $('calc').innerHTML = CALC.map(([k, t, u]) => `<div><label for="c-${k}">${t}</label><input id="c-${k}" data-k="${k}" inputmode="decimal"><span>${u}</span></div>`).join('');
 $('band').onclick = e => { if (e.target.dataset.v === undefined) return; C.home.band = +e.target.dataset.v; if (C.id) persist(); drawRent(); drawPrompt(); };
 $('userent').onclick = () => { const r = rentHere(); if (!r) return; C.calc.deposit = r.all.deposit; C.calc.rent = r.all.rent; for (const k of ['deposit', 'rent']) $('c-' + k).value = n0x(C.calc[k]); drawCalc(); $('c-rent').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+document.addEventListener('rates:average', e => { Object.assign(C.calc, e.detail, { byRate: true }); for (const k of Object.keys(e.detail)) $('c-' + k).value = n0x(C.calc[k]); show('spot'); drawCalc(); $('mode').scrollIntoView({ block: 'center' }); }); // '요금 추천' 탭에서 보낸 평균 요금
 $('mode').onclick = e => { if (e.target.dataset.v === undefined) return; C.calc.byRate = !!e.target.dataset.v; drawCalc(); };
 $('ask').oninput = e => { C.home[e.target.id.slice(2)] = e.target.value.trim().slice(0, 200); if (C.id) persist(); drawPrompt(); };
 $('pv').ontoggle = drawPrompt;

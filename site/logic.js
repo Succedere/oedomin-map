@@ -117,5 +117,44 @@ const Logic = {
     const full = c.byRate ? Logic.income({ ...c, occ: 100 }) : 0;
     return { revenue, net, low: at(revenue * 0.8), cash: deposit + setup, breakEven, payback: net > 0 && setup > 0 ? setup / net : null, breakOcc: full && breakEven != null ? breakEven / full * 100 : null, atOcc: occ => at(Logic.income({ ...c, occ })) };
   },
+  // ---- 요금 추천 ----
+  // 날짜는 '2027-01-08' 같은 글자, 금액은 만 원. 요금은 모두 '하룻밤'을 단위로 계산한다
+  addDays(date, n) { return new Date(Date.parse(date + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); },
+  daysTo: (from, to) => Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 864e5),
+  weekday: date => new Date(date + 'T00:00:00Z').getUTCDay(),
+  isOff: date => [0, 6].includes(Logic.weekday(date)) || date in HOLIDAYS,
+  // 아직 비어 있을 때 목표에서 최저 쪽으로 얼마나 내려왔나 (0 = 목표, 1 = 최저)
+  step: (left, lead) => !lead || left >= lead ? 0 : left >= lead / 2 ? 1 / 3 : left >= 3 ? 2 / 3 : 1,
+  // 그날 밤의 목표 입금액. 다음 날이 쉬는 날이면 주말 요금을 받는다
+  night(rule, date, today) {
+    const s = rule.seasons[rule.months[+date.slice(5, 7) - 1]], high = Logic.isOff(Logic.addDays(date, 1)), left = Logic.daysTo(today, date);
+    const goal = high ? s.high : s.low, min = high ? s.highMin : s.lowMin, special = rule.special.find(x => x.from <= date && date <= x.to);
+    if (!goal) return null;
+    const step = min && min < goal ? Logic.step(left, rule.lead) : 0, up = 1 + (special?.pct || 0) / 100;
+    return { date, left, high, season: s.name, step, special, goal: goal * up, target: (goal - (goal - (min || goal)) * step) * up };
+  },
+  // 할인은 하나씩 차례로 곱한다. 10%와 10%면 20%가 아니라 19%
+  after: offs => offs.reduce((v, o) => v * (1 - o / 100), 1),
+  // 목표 입금액을 받으려면 플랫폼에 넣을 1박 요금. 1,000원 단위
+  price: (target, p) => Math.round(target / (1 - p.fee / 100) / Logic.after(p.offs) * 10) / 10,
+  // 예약 한 건: 게스트가 내는 돈과 내 통장에 들어올 돈
+  stay(rule, p, prices, guests) {
+    const n = prices.length, long = n >= 28 ? rule.month : n >= 7 ? rule.week : 0, more = Math.max(0, guests - rule.guests) * rule.extra;
+    const pays = prices.reduce((a, v) => a + (v + more) * Logic.after(p.offs), 0) * (1 - long / 100) + p.clean;
+    return { long, pays, gets: pays * (1 - p.fee / 100) };
+  },
+  // 같은 요금이 이어지는 날끼리 묶기
+  runs(list) {
+    const out = [];
+    for (const x of list) { const a = out.at(-1); a && a.price === x.price && Logic.addDays(a.to, 1) === x.date ? a.to = x.date : out.push({ from: x.date, to: x.date, price: x.price }); }
+    return out;
+  },
 };
-if (typeof module !== 'undefined') module.exports = Logic;
+// 관공서 공휴일과 대체공휴일 (우주항공청 2027년 월력요항). 임시공휴일이 생기거나 해가 바뀌면 여기에 더한다
+const HOLIDAYS = {
+  '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '설 연휴', '2027-02-07': '설날', '2027-02-08': '설 연휴', '2027-02-09': '설 대체공휴일', '2027-03-01': '삼일절',
+  '2027-05-01': '노동절', '2027-05-03': '노동절 대체공휴일', '2027-05-05': '어린이날', '2027-05-13': '부처님오신날', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '제헌절 대체공휴일',
+  '2027-08-15': '광복절', '2027-08-16': '광복절 대체공휴일', '2027-09-14': '추석 연휴', '2027-09-15': '추석', '2027-09-16': '추석 연휴', '2027-10-03': '개천절', '2027-10-04': '개천절 대체공휴일',
+  '2027-10-09': '한글날', '2027-10-11': '한글날 대체공휴일', '2027-12-25': '성탄절', '2027-12-27': '성탄절 대체공휴일', '2028-01-01': '신정',
+};
+if (typeof module !== 'undefined') module.exports = Object.assign(Logic, { HOLIDAYS });
