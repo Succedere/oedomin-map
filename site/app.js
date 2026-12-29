@@ -147,7 +147,7 @@ const go = (gu, dong) => {
 
 // 후보지
 const CALC = [['deposit', '보증금', '만 원'], ['setup', '가구·공사·인허가', '만 원'], ['rent', '월세', '만 원'], ['fixed', '관리비·공과금(월)', '만 원'],
-  ['wk', '평일 1박 요금', '만 원', 1], ['we', '금·토 1박 요금', '만 원', 1], ['occ', '예약률', '%', 1], ['fee', '플랫폼 수수료', '%', 1], ['revenue', '월 입금액(수수료 뺀 뒤)', '만 원', 0], ['variable', '청소·소모품(입금액의)', '%']];
+  ['wk', '평일 1박 요금', '만 원', 1], ['we', '금·토 1박 요금', '만 원', 1], ['occ', '예약률', '%', 1], ['fee', '플랫폼 수수료', '%', 1], ['clean', '청소·세탁 1회', '만 원', 1], ['stay', '평균 숙박', '박', 1], ['revenue', '월 입금액(수수료 뺀 뒤)', '만 원', 0], ['variable', '소모품 등(입금액의)', '%']];
 // 외국인 여행자가 많이 찾는 곳. 위치는 대표 지점 하나로 잡음
 const SIGHTS = [['명동', 37.5636, 126.985], ['경복궁', 37.576, 126.9769], ['인사동', 37.574, 126.9858], ['북촌한옥마을', 37.5826, 126.9836], ['익선동', 37.5742, 126.9895], ['광장시장', 37.5701, 126.9996], ['동대문디자인플라자', 37.5665, 127.0092], ['대학로', 37.5805, 127.0028], ['남산서울타워', 37.5512, 126.9882], ['이태원', 37.5345, 126.9946], ['홍대거리', 37.5551, 126.9236], ['연남동 경의선숲길', 37.561, 126.925], ['망원시장', 37.5561, 126.9062], ['신촌·이대', 37.5588, 126.9425], ['성수동 연무장길', 37.5427, 127.056], ['강남역', 37.4979, 127.0276], ['코엑스', 37.5118, 127.0592], ['잠실 롯데월드', 37.5111, 127.098], ['여의도한강공원', 37.5284, 126.933]];
 const km = d => d < 950 ? `${Math.round(d / 10) * 10}m` : `${(d / 1000).toFixed(1)}km`;
@@ -172,7 +172,10 @@ const measure = () => {
   }
   const old = Logic.survive(a.inside, D.ref);
   if (old.n >= 10) out.push(['오래 버틴 비율', `3년 넘은 ${n0(old.n)}곳 중 ${Math.round(old.rate)}%가 영업 중`, `서울 전체는 ${Math.round(s.old)}%`]);
-  return { rows: out, area: at ? `서울 ${at.gu} ${at.dong}` : '서울' };
+  const near1 = ST.length ? Logic.stationsNear(ST, C, 1)[0] : null, sight = Math.min(...SIGHTS.map(([, lat, lng]) => Logic.meters(C, { lat, lng })));
+  const sc = Logic.spotScore({ walkMin: near1 && Logic.walk(near1.d), sightM: sight, oldRate: old.n >= 10 ? old.rate : null, seoulOld: s.old });
+  out.unshift(['입지 점수', `${sc.score}점 / 5점`, sc.checks.map(([t, y]) => `${y ? '○' : '×'} ${t}`).join(' · ')]);
+  return { rows: out, area: at ? `서울 ${at.gu} ${at.dong}` : '서울', score: sc };
 };
 const rentLine = () => {
   const r = rentHere();
@@ -181,7 +184,7 @@ const rentLine = () => {
 const makePrompt = () => {
   if (!D || C.lat == null) return '';
   const m = measure(), c = C.calc, r = Logic.profit(c), h = C.home, has = r.revenue > 0 && (c.rent > 0 || c.fixed > 0);
-  const money = [c.deposit && `보증금 ${man(c.deposit)}`, c.setup && `가구·공사·인허가 ${man(c.setup)}`, c.rent && `월세 ${man(c.rent)}`, c.fixed && `관리비·공과금 월 ${man(c.fixed)}`, c.variable && `청소·소모품은 입금액의 ${c.variable}%`].filter(Boolean);
+  const money = [c.deposit && `보증금 ${man(c.deposit)}`, c.setup && `가구·공사·인허가 ${man(c.setup)}`, c.rent && `월세 ${man(c.rent)}`, c.fixed && `관리비·공과금 월 ${man(c.fixed)}`, c.byRate && c.clean && c.stay && `청소·세탁 1회 ${man(c.clean)}, 평균 ${c.stay}박`, c.variable && `소모품 등은 입금액의 ${c.variable}%`].filter(Boolean);
   return `서울에서 외국인관광도시민박업 숙소를 새로 낼지 판단하려고 해. 에어비앤비, 부킹닷컴, 아고다에서 손님을 받을 거야. 아래 [확인된 자료]를 바탕으로 웹을 검색해서 이 자리의 입지를 분석해 줘.
 
 [후보]
@@ -262,8 +265,9 @@ const drawCalc = () => {
   for (const [k, , , by] of CALC) if (by !== undefined) $('c-' + k).parentElement.hidden = !!by !== !!c.byRate;
   for (const b of $('mode').children) b.setAttribute('aria-pressed', !!b.dataset.v === !!c.byRate);
   drawPrompt();
-  $('out').innerHTML = !ready ? `<p class="soft">월세와 ${c.byRate ? '1박 요금, 예약률' : '월 입금액'}을 넣으면 계산합니다.</p>` : `<strong>한 달에 ${r.net >= 0 ? `${man(r.net)} 남습니다` : `${man(-r.net)} 손해입니다`}</strong><p>${r.payback ? `들인 돈 ${man(c.setup)}은 약 ${Math.ceil(r.payback)}개월이면 회수합니다. ` : ''}처음에 ${man(r.cash)}이 필요합니다${c.deposit ? '(보증금 포함)' : ''}.</p>${c.byRate ? `<p>수수료를 뺀 월 입금액은 ${man(r.revenue)}입니다. ${r.breakOcc > 100 ? '이 요금으로는 방이 다 차도 손해입니다' : `예약률이 ${Math.ceil(r.breakOcc)}%보다 낮으면 손해입니다`}.</p><table><tr><th>예약률</th>${[40, 55, 70].map(o => `<th>${o}%</th>`).join('')}</tr><tr><td>한 달에 남는 돈</td>${[40, 55, 70].map(o => `<td>${man(r.atOcc(o))}</td>`).join('')}</tr></table>` : `<p>입금액이 20% 줄면 한 달에 ${r.low >= 0 ? `${man(r.low)} 남고` : `${man(-r.low)} 손해이고`}, 월 입금액이 ${r.breakEven == null ? '얼마여도 이익이 나지 않습니다' : `${man(r.breakEven)}보다 적으면 손해입니다`}.</p>`}<p class="soft">세금과 본인 인건비는 빼지 않았습니다.</p>`;
+  $('out').innerHTML = !ready ? `<p class="soft">월세와 ${c.byRate ? '1박 요금, 예약률' : '월 입금액'}을 넣으면 계산합니다.</p>` : `<strong>한 달에 ${r.net >= 0 ? `${man(r.net)} 남습니다` : `${man(-r.net)} 손해입니다`}</strong><p>${r.payback ? `들인 돈 ${man(c.setup)}은 약 ${Math.ceil(r.payback)}개월이면 회수합니다. ` : ''}처음에 ${man(r.cash)}이 필요합니다${c.deposit ? '(보증금 포함)' : ''}.</p>${c.byRate ? `<p>수수료를 뺀 월 입금액은 ${man(r.revenue)}입니다. ${r.wash ? `청소·세탁은 한 달 약 ${(30 * c.occ / 100 / c.stay).toFixed(1)}회, ${man(r.wash)}입니다. ` : ''}${r.breakOcc > 100 ? '이 요금으로는 방이 다 차도 손해입니다' : `예약률이 ${Math.ceil(r.breakOcc)}%보다 낮으면 손해입니다`}.</p><table><tr><th>예약률</th>${[40, 55, 70].map(o => `<th>${o}%</th>`).join('')}</tr><tr><td>한 달에 남는 돈</td>${[40, 55, 70].map(o => `<td>${man(r.atOcc(o))}</td>`).join('')}</tr></table>` : `<p>입금액이 20% 줄면 한 달에 ${r.low >= 0 ? `${man(r.low)} 남고` : `${man(-r.low)} 손해이고`}, 월 입금액이 ${r.breakEven == null ? '얼마여도 이익이 나지 않습니다' : `${man(r.breakEven)}보다 적으면 손해입니다`}.</p>`}${gatesHTML(c, r)}<p class="soft">세금과 본인 인건비는 빼지 않았습니다.${c.byRate && !(c.clean && c.stay) ? ' 청소·세탁 1회 비용과 평균 숙박을 넣으면 예약률에 맞춰 청소비를 셉니다.' : ''}</p>`;
 };
+const gatesHTML = (c, r) => { const g = Logic.gates(c, r), n = g.filter(x => x[3]).length; return `<h3 class="gh">계약 전 기준 ${g.length}개 중 ${n}개 통과</h3><ul class="gates">${g.map(([t, v, h, ok]) => `<li class="${ok ? 'ok' : 'no'}"><span>${t}</span><b>${v}</b><small>${ok ? '통과' : '미달'} · 기준 ${h}</small></li>`).join('')}</ul>`; };
 const fill = () => {
   for (const [k] of CALC) $('c-' + k).value = C.calc[k] ? n0x(C.calc[k]) : '';
   for (const k of ['type', 'guests', 'memo']) $('a-' + k).value = C.home[k] || '';

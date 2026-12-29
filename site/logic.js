@@ -110,12 +110,37 @@ const Logic = {
   },
   // 1박 요금으로 월 입금액 계산. 30일 중 금·토 8.7박, 나머지 21.3박
   income({ wk = 0, we = 0, occ = 0, fee = 0 }) { return (wk * 21.3 + we * 8.7) * occ / 100 * (1 - fee / 100); },
+  // 청소·세탁비(만 원). 1박 요금으로 계산할 때만: 30일 중 찬 날을 평균 숙박일수로 나눈 횟수만큼 든다
+  cleaning({ byRate, clean = 0, stay = 0 }, occ) { return byRate && clean > 0 && stay > 0 ? 30 * occ / 100 / Math.max(stay, 1) * clean : 0; },
   // 금액은 모두 만 원, 비율은 %. revenue는 플랫폼 수수료를 뺀 월 입금액
   profit(c) {
-    const { deposit = 0, setup = 0, rent = 0, fixed = 0, variable = 0 } = c, revenue = c.byRate ? Logic.income(c) : c.revenue || 0;
-    const keep = 1 - variable / 100, cost = rent + fixed, at = rev => rev * keep - cost, net = at(revenue), breakEven = keep > 0 ? cost / keep : null;
-    const full = c.byRate ? Logic.income({ ...c, occ: 100 }) : 0;
-    return { revenue, net, low: at(revenue * 0.8), cash: deposit + setup, breakEven, payback: net > 0 && setup > 0 ? setup / net : null, breakOcc: full && breakEven != null ? breakEven / full * 100 : null, atOcc: occ => at(Logic.income({ ...c, occ })) };
+    const { deposit = 0, setup = 0, rent = 0, fixed = 0, variable = 0, occ = 0 } = c, revenue = c.byRate ? Logic.income(c) : c.revenue || 0;
+    const keep = 1 - variable / 100, cost = rent + fixed, wash = Logic.cleaning(c, occ), at = (rev, w = wash) => rev * keep - cost - w, net = at(revenue);
+    const breakEven = keep > 0 ? (cost + wash) / keep : null;
+    // 예약률 1%p마다 늘어나는 입금액과 청소비. 둘 다 예약률에 비례해서 본전 예약률을 바로 구한다
+    const per = c.byRate ? Logic.income({ ...c, occ: 1 }) * keep - Logic.cleaning(c, 1) : 0;
+    const payback = net > 0 && setup > 0 ? setup / net : null, breakOcc = c.byRate ? (per > 0 ? cost / per : Infinity) : null;
+    return { revenue, net, wash, low: at(revenue * 0.8), cash: deposit + setup, breakEven, payback, breakOcc, margin: revenue > 0 ? net / revenue * 100 : null, atOcc: o => at(Logic.income({ ...c, occ: o }), Logic.cleaning(c, o)) };
+  },
+  // 계약 전에 볼 기준 네 가지. 본전 예약률은 1박 요금으로 계산할 때만 본다
+  gates(c, r) {
+    const out = [
+      ['순이익률', r.margin == null ? '—' : `${Math.round(r.margin)}%`, '입금액의 30% 이상 남음', r.margin != null && r.margin >= 30],
+      ['들인 돈 회수', c.setup > 0 ? (r.payback ? `${Math.ceil(r.payback)}개월` : '회수 못 함') : '들인 돈 없음', '12개월 안에 회수', !(c.setup > 0) || (r.payback != null && r.payback <= 12)],
+      ['입금 20% 줄 때', r.low >= 0 ? '흑자' : '적자', '그래도 손해가 아님', r.low >= 0],
+    ];
+    if (c.byRate) out.splice(2, 0, ['본전 예약률', isFinite(r.breakOcc) && r.breakOcc <= 100 ? `${Math.ceil(r.breakOcc)}%` : '다 차도 손해', '60% 이하', r.breakOcc <= 60]);
+    return out;
+  },
+  // 입지 점수: 1점에서 시작해 맞는 조건마다 1점. 자료로 잴 수 있는 것만 본다
+  spotScore({ walkMin, sightM, oldRate, seoulOld }) {
+    const checks = [
+      ['가까운 역까지 걸어서 15분 이내', walkMin != null && walkMin <= 15],
+      ['가까운 역까지 걸어서 10분 이내', walkMin != null && walkMin <= 10],
+      ['관광지가 3km 안(대중교통 30분 안팎)', sightM != null && sightM <= 3000],
+      ['3년 넘게 버틴 주변 숙소 비율이 서울 평균 이상', oldRate != null && seoulOld != null && oldRate >= seoulOld],
+    ];
+    return { score: 1 + checks.filter(x => x[1]).length, checks };
   },
   // ---- 요금 추천 ----
   // 날짜는 '2027-01-08' 같은 글자, 금액은 만 원. 요금은 모두 '하룻밤'을 단위로 계산한다
